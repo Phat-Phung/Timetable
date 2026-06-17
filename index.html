@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pro Timetable & Todo List</title>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; padding: 0; background-color: #f0f2f5; 
+            display: flex; height: 100vh; overflow: hidden;
+        }
+
+        .main-container { display: flex; width: 100%; height: 100%; }
+
+        .sidebar-section {
+            flex: 1; min-width: 320px; max-width: 400px;
+            background-color: #f7f9fc; padding: 20px;
+            display: flex; flex-direction: column; gap: 20px;
+            border-right: 1px solid #ddd; overflow-y: auto;
+        }
+
+        .timetable-section {
+            flex: 2; background-color: #fff; padding: 20px 20px 0 20px;
+            display: flex; flex-direction: column; overflow: hidden; position: relative;
+        }
+
+        /* --- VIEW TOGGLE BUTTON --- */
+        .view-toggle {
+            display: flex; background: #e0e0e0; border-radius: 8px; overflow: hidden; margin-bottom: 5px;
+        }
+        .view-toggle button {
+            flex: 1; padding: 10px; border: none; font-weight: bold; cursor: pointer; color: #555; background: transparent; transition: 0.3s;
+        }
+        .view-toggle button.active {
+            background: #42a5f5; color: white;
+        }
+
+        /* --- SIDEBAR COMPONENTS --- */
+        .control-panel, .mini-calendar-container {
+            background-color: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .control-header { font-weight: bold; margin-bottom: 15px; color: #333; font-size: 1.1rem; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 0.8rem; color: #555; margin-bottom: 5px; font-weight: 600;}
+        .form-group input, .form-group select { width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; }
+        .btn-group { display: flex; gap: 10px; margin-top: 15px; }
+        .btn { padding: 10px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; flex: 1; transition: 0.2s; color: white;}
+        .btn-save { background-color: #42a5f5; }
+        .btn-save:hover { background-color: #1e88e5; }
+        .btn-cancel { background-color: #e0e0e0; color: #333; display: none; }
+        .btn-cancel:hover { background-color: #bdbdbd; }
+
+        /* Mini Calendar CSS */
+        .mini-calendar-header { display: flex; justify-content: space-between; align-items: center; font-weight: bold; margin-bottom: 10px; color: #333; }
+        .nav-btn { background: none; color: #555; padding: 5px 10px; font-size: 1rem; cursor: pointer; border:none;}
+        .nav-btn:hover { color: #42a5f5;}
+        .mini-calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 0.8rem; }
+        .mini-day-label { color: #888; font-size: 0.7rem; margin-bottom: 5px; font-weight: bold;}
+        .mini-date-cell { padding: 5px; cursor: pointer; border-radius: 50%; margin: 2px; }
+        .mini-date-cell:hover { background-color: #eee; }
+        .mini-date-cell.today { background-color: #42a5f5; color: white; font-weight: bold; }
+        .mini-date-cell.active-date { border: 2px solid #42a5f5; }
+        .mini-date-cell.fade { color: #ccc; pointer-events: none;}
+
+        /* --- MAIN AREA HEADER --- */
+        .main-header-controls {
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
+        }
+        .week-nav { display: flex; gap: 10px; align-items: center; font-weight: bold;}
+        
+        .timetable-header {
+            display: grid; grid-template-columns: repeat(7, 1fr); text-align: center;
+            border-bottom: 2px solid #ddd; padding-bottom: 10px; margin-left: 60px; transition: margin 0.3s;
+        }
+        .timetable-header.todo-mode { margin-left: 0; } 
+        
+        .header-day-col { cursor: pointer; padding: 5px; border-radius: 8px; transition: 0.2s;}
+        .header-day-col:hover { background: #f0f2f5; }
+        .header-day-col.selected-day { background: #e3f2fd; color: #1e88e5; }
+        .day-label { font-size: 0.8rem; color: #555; text-transform: uppercase; font-weight: 600;}
+        .date-label { font-size: 1.8rem; font-weight: bold; margin-top: 5px; color: #222;}
+        .is-today { color: #ea4335 !important; }
+
+        /* --- TIMETABLE BODY --- */
+        .timetable-grid-container {
+            display: flex; margin-top: 10px; overflow-y: auto; flex-grow: 1; position: relative; padding-bottom: 20px;
+        }
+        .time-bar { width: 60px; flex-shrink: 0; position: relative; height: 960px; color: #777; font-size: 0.8rem; border-right: 1px solid #eee; }
+        .time-slot-label { position: absolute; right: 10px; margin-top: -8px; }
+        .grid-content { flex-grow: 1; position: relative; height: 960px; }
+
+        .event-box {
+            position: absolute; background-color: #42a5f5; color: white; border-radius: 5px; padding: 6px 8px; font-size: 0.8rem;
+            display: flex; flex-direction: column; gap: 2px; box-sizing: border-box; border: 1px solid #fff; z-index: 10; overflow: hidden; transition: 0.2s;
+        }
+        .event-box:hover { box-shadow: 0 4px 8px rgba(0,0,0,0.2); z-index: 15;}
+        .event-name { font-weight: bold; line-height: 1.2; }
+        .event-time { font-size: 0.7rem; color: rgba(255, 255, 255, 0.9); }
+        .event-actions { position: absolute; top: 5px; right: 5px; display: none; gap: 5px; }
+        .event-box:hover .event-actions { display: flex; }
+        .action-btn { background: rgba(255,255,255,0.3); border: none; border-radius: 3px; color: white; cursor: pointer; font-size: 12px; padding: 2px 5px; }
+        .action-btn:hover { background: rgba(255,255,255,0.8); color: #333;}
+
+        .current-time-line { position: absolute; left: 0; right: 0; height: 2px; background-color: #ea4335; z-index: 20; pointer-events: none; }
+        .current-time-dot { position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; background-color: #ea4335; border-radius: 50%; }
+
+        /* --- TODO LIST GRID BODY --- */
+        .todo-grid-container {
+            display: none; 
+            flex-grow: 1; overflow-y: auto; margin-top: 10px; padding-bottom: 20px;
+        }
+        .todo-columns {
+            display: grid; grid-template-columns: repeat(7, 1fr); flex-grow: 1; min-height: 100%;
+        }
+        .todo-col {
+            border-left: 1px solid #eee; padding: 10px 8px; display: flex; flex-direction: column; gap: 10px;
+        }
+        .todo-col:last-child { border-right: 1px solid #eee; }
+        
+        .todo-card {
+            background: white; border: 1px solid #e0e0e0; border-radius: 6px; padding: 10px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.02); transition: 0.2s; position: relative;
+        }
+        .todo-card:hover { box-shadow: 0 4px 8px rgba(0,0,0,0.08); border-color: #bbb;}
+        .todo-card.completed { opacity: 0.5; background: #f9f9f9; border-color: #ddd;}
+        .todo-card.completed .todo-text { text-decoration: line-through; color: #888; }
+        
+        .todo-card-header { display: flex; align-items: flex-start; gap: 8px; }
+        .todo-checkbox { margin-top: 2px; cursor: pointer; accent-color: #42a5f5; width: 16px; height: 16px; flex-shrink: 0;}
+        .todo-text { font-size: 0.85rem; color: #333; line-height: 1.4; word-break: break-word; flex-grow: 1;}
+        
+        .todo-delete-btn {
+            background: none; border: none; color: #ff5252; cursor: pointer; font-size: 0.75rem; 
+            padding: 0; text-align: right; width: 100%; margin-top: 8px; font-weight: 600;
+        }
+        .todo-delete-btn:hover { color: #d50000; text-decoration: underline; }
+
+        /* Custom color picker input style */
+        input[type="color"] {
+            padding: 0; width: 100%; height: 40px; border: 1px solid #ccc; border-radius: 5px; cursor: pointer;
+        }
+        input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+        input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div class="main-container">
+        <div class="sidebar-section">
+            
+            <div class="view-toggle">
+                <button id="btnTimetable" class="active" onclick="switchView('timetable')">📅 Timetable</button>
+                <button id="btnTodo" onclick="switchView('todo')">✅ Todo List</button>
+            </div>
+
+            <div class="mini-calendar-container">
+                <div class="mini-calendar-header">
+                    <button class="nav-btn" onclick="changeMiniMonth(-1)">&lt;</button>
+                    <span id="miniCalendarMonth">Month Year</span>
+                    <button class="nav-btn" onclick="changeMiniMonth(1)">&gt;</button>
+                </div>
+                <div class="mini-calendar-grid" id="miniCalendarGrid"></div>
+            </div>
+
+            <div class="control-panel">
+                <div class="control-header" id="formTitle">Create New Event</div>
+                
+                <form id="timetableForm">
+                    <input type="hidden" id="eventId">
+                    <div class="form-group">
+                        <label>Event Name</label>
+                        <input type="text" id="eventName" placeholder="e.g., Study, Work, Meeting..." required>
+                    </div>
+                    <div class="form-group">
+                        <label>Date</label>
+                        <input type="date" id="eventDate" required>
+                    </div>
+                    <div class="form-group" style="display: flex; gap: 10px;">
+                        <div style="flex: 1;">
+                            <label>Start Time</label>
+                            <input type="time" id="startTime" required>
+                        </div>
+                        <div style="flex: 1;">
+                            <label>End Time</label>
+                            <input type="time" id="endTime" required>
+                        </div>
+                    </div>
+                    <div class="btn-group">
+                        <button type="submit" class="btn btn-save" id="saveBtn">Save Event</button>
+                        <button type="button" class="btn btn-cancel" id="cancelBtn" onclick="resetForm()">Cancel</button>
+                    </div>
+                </form>
+
+                <form id="todoForm" class="hidden">
+                    <div class="form-group">
+                        <label>New Task</label>
+                        <input type="text" id="todoText" placeholder="What needs to be done?" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Target Date</label>
+                        <input type="date" id="todoDate" required>
+                    </div>
+                    <div class="form-group">
+                        <label>Priority Color 
+                            <span style="display:block; font-size: 0.7rem; font-weight: normal; color: #888; margin-top:3px;">
+                                🔴 Most Urgent | 🔵 Daily Routine | 🟢 Low | 🎨 Custom
+                            </span>
+                        </label>
+                        <input type="color" id="todoColor" value="#42a5f5">
+                    </div>
+                    <div class="btn-group">
+                        <button type="submit" class="btn btn-save">Add Task</button>
+                    </div>
+                </form>
+
+            </div>
+        </div>
+
+        <div class="timetable-section">
+            
+            <div class="main-header-controls">
+                <div class="week-nav">
+                    <button class="nav-btn" onclick="changeWeek(-1)">&lt; Prev Week</button>
+                    <button class="nav-btn" onclick="goToToday()" style="background:#e0e0e0; border-radius:4px; font-weight:bold; color:#333;">Today</button>
+                    <button class="nav-btn" onclick="changeWeek(1)">Next Week &gt;</button>
+                </div>
+                <div style="font-weight: bold; color: #555;" id="mainMonthLabel"></div>
+            </div>
+
+            <div class="timetable-header" id="timetableHeader"></div>
+
+            <div class="timetable-grid-container" id="scrollContainer">
+                <div class="time-bar" id="timeBar"></div>
+                <div class="grid-content" id="gridContent"></div>
+            </div>
+
+            <div class="todo-grid-container" id="todoContainer">
+                <div class="todo-columns" id="todoColumns">
+                    </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // CONFIG
+        const TIME_OFFSET_HOURS = 0; 
+        const daysArray = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
+
+        // STATE
+        let currentView = 'timetable'; 
+        let selectedDate = new Date(); 
+        let viewWeekStart = getStartOfWeek(new Date()); 
+        let miniCalDate = new Date(); 
+
+        // DATA
+        let events = JSON.parse(localStorage.getItem('pro_events')) || [];
+        let todos = JSON.parse(localStorage.getItem('pro_todos_grid')) || [];
+
+        // --- UTILITIES ---
+        function formatDateString(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        function getStartOfWeek(d) {
+            const date = new Date(d);
+            const day = date.getDay();
+            const diff = date.getDate() - day;
+            return new Date(date.setDate(diff));
+        }
+
+        // --- VIEW MANAGEMENT ---
+        function switchView(view) {
+            currentView = view;
+            document.getElementById('btnTimetable').classList.toggle('active', view === 'timetable');
+            document.getElementById('btnTodo').classList.toggle('active', view === 'todo');
+            
+            if(view === 'timetable') {
+                document.getElementById('timetableForm').classList.remove('hidden');
+                document.getElementById('todoForm').classList.add('hidden');
+                document.getElementById('scrollContainer').style.display = 'flex';
+                document.getElementById('todoContainer').style.display = 'none';
+                document.getElementById('timetableHeader').classList.remove('todo-mode');
+                document.getElementById('formTitle').innerText = "Create New Event";
+            } else {
+                document.getElementById('timetableForm').classList.add('hidden');
+                document.getElementById('todoForm').classList.remove('hidden');
+                document.getElementById('scrollContainer').style.display = 'none';
+                document.getElementById('todoContainer').style.display = 'flex';
+                document.getElementById('timetableHeader').classList.add('todo-mode');
+                document.getElementById('formTitle').innerText = "Task Manager";
+            }
+            renderAll();
+        }
+
+        // --- CALENDAR & HEADERS ---
+        function changeWeek(direction) {
+            viewWeekStart.setDate(viewWeekStart.getDate() + (direction * 7));
+            let newSelected = new Date(viewWeekStart);
+            newSelected.setDate(newSelected.getDate() + 1); 
+            selectedDate = newSelected;
+            renderAll();
+        }
+
+        function goToToday() {
+            selectedDate = new Date();
+            viewWeekStart = getStartOfWeek(new Date());
+            miniCalDate = new Date();
+            renderAll();
+        }
+
+        function selectDay(dateStr) {
+            selectedDate = new Date(dateStr);
+            document.getElementById('eventDate').value = dateStr;
+            document.getElementById('todoDate').value = dateStr;
+            renderAll();
+        }
+
+        function renderHeaders() {
+            const headerContainer = document.getElementById('timetableHeader');
+            headerContainer.innerHTML = '';
+            
+            const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            document.getElementById('mainMonthLabel').innerText = `${monthNames[viewWeekStart.getMonth()]} ${viewWeekStart.getFullYear()}`;
+
+            const todayStr = formatDateString(new Date());
+            const selectedStr = formatDateString(selectedDate);
+
+            for (let i = 0; i < 7; i++) {
+                let d = new Date(viewWeekStart);
+                d.setDate(d.getDate() + i);
+                let dStr = formatDateString(d);
+                
+                let isTodayClass = (dStr === todayStr) ? 'is-today' : '';
+                let isSelectedClass = (dStr === selectedStr) ? 'selected-day' : '';
+                
+                headerContainer.innerHTML += `
+                    <div class="header-day-col ${isSelectedClass}" onclick="selectDay('${dStr}')">
+                        <div class="day-label ${isTodayClass}">${daysArray[i]}</div>
+                        <div class="date-label ${isTodayClass}">${d.getDate()}</div>
+                    </div>
+                `;
+            }
+            document.getElementById('eventDate').value = selectedStr;
+            document.getElementById('todoDate').value = selectedStr;
+        }
+
+        // --- MINI CALENDAR ---
+        function changeMiniMonth(direction) {
+            miniCalDate.setMonth(miniCalDate.getMonth() + direction);
+            renderMiniCalendar();
+        }
+
+        function renderMiniCalendar() {
+            const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+            document.getElementById('miniCalendarMonth').innerText = `${monthNames[miniCalDate.getMonth()]} ${miniCalDate.getFullYear()}`;
+
+            const grid = document.getElementById('miniCalendarGrid');
+            grid.innerHTML = '';
+            daysArray.forEach(day => grid.innerHTML += `<div class="mini-day-label">${day.charAt(0)}</div>`);
+
+            const firstDay = new Date(miniCalDate.getFullYear(), miniCalDate.getMonth(), 1).getDay();
+            const daysInMonth = new Date(miniCalDate.getFullYear(), miniCalDate.getMonth() + 1, 0).getDate();
+            const daysInPrevMonth = new Date(miniCalDate.getFullYear(), miniCalDate.getMonth(), 0).getDate();
+
+            for (let i = 0; i < firstDay; i++) {
+                grid.innerHTML += `<div class="mini-date-cell fade">${daysInPrevMonth - firstDay + i + 1}</div>`;
+            }
+
+            const todayStr = formatDateString(new Date());
+            const selectedStr = formatDateString(selectedDate);
+
+            for (let i = 1; i <= daysInMonth; i++) {
+                let d = new Date(miniCalDate.getFullYear(), miniCalDate.getMonth(), i);
+                let dStr = formatDateString(d);
+                
+                let isToday = (dStr === todayStr) ? 'today' : '';
+                let isActive = (dStr === selectedStr) ? 'active-date' : '';
+                
+                grid.innerHTML += `<div class="mini-date-cell ${isToday} ${isActive}" onclick="selectDay('${dStr}')">${i}</div>`;
+            }
+        }
+
+        // --- TIMETABLE RENDERING ---
+        function buildGrid() {
+            const timeBar = document.getElementById('timeBar');
+            const gridContent = document.getElementById('gridContent');
+            timeBar.innerHTML = ''; gridContent.innerHTML = '';
+
+            for (let i = 0; i < 24; i++) {
+                let timeStr = i < 10 ? `0${i}:00` : `${i}:00`;
+                let topPosition = i * 40; 
+                timeBar.innerHTML += `<div class="time-slot-label" style="top: ${topPosition}px;">${timeStr}</div>`;
+                gridContent.innerHTML += `<div style="position:absolute; top:${topPosition}px; left:0; right:0; height:1px; background:#eee; z-index:1;"></div>`;
+            }
+            for (let i = 1; i < 7; i++) {
+                let leftPerc = (i / 7) * 100;
+                gridContent.innerHTML += `<div style="position:absolute; top:0; bottom:0; left:${leftPerc}%; width:1px; background:#eee; z-index:1;"></div>`;
+            }
+        }
+
+        function renderEvents() {
+            buildGrid(); 
+            const gridContent = document.getElementById('gridContent');
+
+            const weekDates = [];
+            for (let i = 0; i < 7; i++) {
+                let d = new Date(viewWeekStart);
+                d.setDate(d.getDate() + i);
+                weekDates.push(formatDateString(d));
+            }
+
+            events.forEach(evt => {
+                const dayIndex = weekDates.indexOf(evt.date);
+                if (dayIndex === -1) return; 
+
+                const [startH, startM] = evt.start.split(':').map(Number);
+                const [endH, endM] = evt.end.split(':').map(Number);
+                const durationMins = ((endH * 60) + endM) - ((startH * 60) + startM);
+                if (durationMins <= 0) return; 
+
+                const topPx = ((startH * 60) + startM) * (40 / 60);
+                const heightPx = durationMins * (40 / 60);
+                const widthPerc = 100 / 7;
+                const leftPerc = (dayIndex / 7) * 100;
+
+                const box = document.createElement('div');
+                box.className = 'event-box';
+                box.style.top = `${topPx}px`; box.style.height = `${heightPx}px`;
+                box.style.left = `calc(${leftPerc}% + 2px)`; box.style.width = `calc(${widthPerc}% - 4px)`;
+                
+                box.innerHTML = `
+                    <div class="event-actions">
+                        <button class="action-btn" onclick="editEvent(${evt.id})">✎</button>
+                        <button class="action-btn" onclick="deleteEvent(${evt.id})">✕</button>
+                    </div>
+                    <span class="event-name">${evt.name}</span>
+                    <span class="event-time">${evt.start} - ${evt.end}</span>
+                `;
+                gridContent.appendChild(box);
+            });
+            updateRealTimeLine(); 
+        }
+
+        function updateRealTimeLine() {
+            if(currentView !== 'timetable') return;
+            
+            const now = new Date();
+            const todayStr = formatDateString(now);
+            
+            let isCurrentWeek = false;
+            let todayIndex = 0;
+            for (let i = 0; i < 7; i++) {
+                let d = new Date(viewWeekStart);
+                d.setDate(d.getDate() + i);
+                if(formatDateString(d) === todayStr) {
+                    isCurrentWeek = true;
+                    todayIndex = i;
+                    break;
+                }
+            }
+
+            document.querySelectorAll('.current-time-line').forEach(el => el.remove());
+            if(!isCurrentWeek) return; 
+
+            now.setHours(now.getHours() + TIME_OFFSET_HOURS);
+            const h = now.getHours(); const m = now.getMinutes();
+            const topPositionPx = ((h * 60) + m) * (40 / 60);
+            
+            const widthPerc = 100 / 7;
+            const leftPerc = (todayIndex / 7) * 100;
+
+            const gridContent = document.getElementById('gridContent');
+            const line = document.createElement('div');
+            line.className = 'current-time-line';
+            line.style.top = `${topPositionPx}px`;
+            line.style.left = `${leftPerc}%`;
+            line.style.width = `${widthPerc}%`;
+            line.innerHTML = `<div class="current-time-dot"></div>`;
+            gridContent.appendChild(line);
+        }
+        setInterval(updateRealTimeLine, 60000);
+
+        // --- TODO LIST GRID RENDERING ---
+        function renderTodos() {
+            const container = document.getElementById('todoColumns');
+            container.innerHTML = '';
+
+            const weekDates = [];
+            for (let i = 0; i < 7; i++) {
+                let d = new Date(viewWeekStart);
+                d.setDate(d.getDate() + i);
+                weekDates.push(formatDateString(d));
+            }
+
+            weekDates.forEach((dateStr) => {
+                const col = document.createElement('div');
+                col.className = 'todo-col';
+                
+                const dayTodos = todos.filter(t => t.date === dateStr);
+                
+                dayTodos.forEach(todo => {
+                    // Cấp phát màu cho card (nếu thẻ cũ không có màu thì mặc định là xanh dương)
+                    const cardColor = todo.color || '#42a5f5';
+                    
+                    col.innerHTML += `
+                        <div class="todo-card ${todo.completed ? 'completed' : ''}" style="border-left: 5px solid ${cardColor};">
+                            <div class="todo-card-header">
+                                <input type="checkbox" class="todo-checkbox" ${todo.completed ? 'checked' : ''} onchange="toggleTodo(${todo.id})">
+                                <div class="todo-text">${todo.text}</div>
+                            </div>
+                            <button class="todo-delete-btn" onclick="deleteTodo(${todo.id})">Delete</button>
+                        </div>
+                    `;
+                });
+                
+                container.appendChild(col);
+            });
+        }
+
+        // --- GLOBAL RENDER ---
+        function renderAll() {
+            renderHeaders();
+            renderMiniCalendar();
+            if(currentView === 'timetable') renderEvents();
+            else renderTodos();
+        }
+
+        // --- DATA MUTATIONS (EVENTS) ---
+        document.getElementById('timetableForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const idInput = document.getElementById('eventId').value;
+            const name = document.getElementById('eventName').value;
+            const date = document.getElementById('eventDate').value;
+            const start = document.getElementById('startTime').value;
+            const end = document.getElementById('endTime').value;
+
+            if (start >= end) return alert("End time must be after start time!");
+
+            if (idInput) {
+                const i = events.findIndex(evt => evt.id == idInput);
+                if (i !== -1) events[i] = { id: parseInt(idInput), name, date, start, end };
+            } else {
+                const newId = events.length ? Math.max(...events.map(e => e.id)) + 1 : 1;
+                events.push({ id: newId, name, date, start, end });
+            }
+            localStorage.setItem('pro_events', JSON.stringify(events));
+            
+            selectedDate = new Date(date);
+            viewWeekStart = getStartOfWeek(selectedDate);
+            
+            renderAll(); resetForm();
+        });
+
+        function deleteEvent(id) {
+            if(confirm("Delete this event?")) {
+                events = events.filter(evt => evt.id !== id);
+                localStorage.setItem('pro_events', JSON.stringify(events));
+                renderAll();
+            }
+        }
+        function editEvent(id) {
+            const evt = events.find(e => e.id === id);
+            if (!evt) return;
+            document.getElementById('eventId').value = evt.id;
+            document.getElementById('eventName').value = evt.name;
+            document.getElementById('eventDate').value = evt.date;
+            document.getElementById('startTime').value = evt.start;
+            document.getElementById('endTime').value = evt.end;
+            document.getElementById('formTitle').innerText = "Edit Event";
+            document.getElementById('saveBtn').innerText = "Update";
+            document.getElementById('cancelBtn').style.display = "block";
+        }
+        function resetForm() {
+            document.getElementById('timetableForm').reset();
+            document.getElementById('eventId').value = "";
+            document.getElementById('formTitle').innerText = "Create New Event";
+            document.getElementById('saveBtn').innerText = "Save Event";
+            document.getElementById('cancelBtn').style.display = "none";
+            document.getElementById('eventDate').value = formatDateString(selectedDate);
+        }
+
+        // --- DATA MUTATIONS (TODOS) ---
+        document.getElementById('todoForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const text = document.getElementById('todoText').value;
+            const date = document.getElementById('todoDate').value;
+            const color = document.getElementById('todoColor').value; // Lấy giá trị màu
+            
+            const newId = todos.length ? Math.max(...todos.map(t => t.id)) + 1 : 1;
+            // Lưu thêm thuộc tính color vào dữ liệu
+            todos.push({ id: newId, text, date, completed: false, color: color });
+            
+            localStorage.setItem('pro_todos_grid', JSON.stringify(todos));
+            document.getElementById('todoText').value = '';
+            
+            selectedDate = new Date(date);
+            viewWeekStart = getStartOfWeek(selectedDate);
+            
+            renderAll();
+        });
+
+        function toggleTodo(id) {
+            const t = todos.find(t => t.id === id);
+            if(t) t.completed = !t.completed;
+            localStorage.setItem('pro_todos_grid', JSON.stringify(todos));
+            renderTodos();
+        }
+
+        function deleteTodo(id) {
+            todos = todos.filter(t => t.id !== id);
+            localStorage.setItem('pro_todos_grid', JSON.stringify(todos));
+            renderTodos();
+        }
+
+        // --- INITIALIZATION ---
+        renderAll();
+        setTimeout(() => {
+            const h = new Date().getHours();
+            document.getElementById('scrollContainer').scrollTop = Math.max(0, (h - 2) * 40);
+        }, 100);
+    </script>
+</body>
+</html>
